@@ -1,126 +1,146 @@
 package wire;
 
-import wire.WireListener;
+import wire.WireConstant;
+import wire.WireException;
+import wire.WireSendError;
+import wire.WireSendResults;
 
+/**
+ * Communication layer: wires indexed by id and by signal.
+ * Formerly named `WireLayer`; the class keeps that name as the canonical Haxe
+ * spelling of Dart's `WireCommunicateLayer`.
+ */
 class WireLayer {
+  private final _wireById:Map<Int, Wire> = new Map<Int, Wire>();
+  private final _idsBySignal:Map<String, Array<Int>> = new Map<String, Array<Int>>();
 
-    private final _wireByHash:Map<Int, Wire> = new Map<Int, Wire>();
-    private final _hashesBySignal:Map<String, Array<Int>> = new Map<String, Array<Int>>();
+  public function new() {}
 
-    public function new() {}
-
-    public function add(wire:Wire):Wire {
-        var hash = wire.hash;
-        var signal = wire.signal;
-
-        if (_wireByHash.exists(hash)) {
-            throw WireConstant.ERROR__WIRE_ALREADY_REGISTERED + Std.string(hash);
-        }
-
-        _wireByHash.set(hash, wire);
-
-        if (!_hashesBySignal.exists(signal)) {
-            _hashesBySignal[signal] = new Array<Int>();
-        }
-
-        _hashesBySignal[signal].push(hash);
-
-        return wire;
+  public function add(wire:Wire):Wire {
+    var wireId = wire.id;
+    var signal = wire.signal;
+    if (_wireById.exists(wireId)) {
+      throw new WireException(WireConstant.ERROR__WIRE_ALREADY_REGISTERED + Std.string(wireId), 'WR:1001');
     }
+    _wireById.set(wireId, wire);
+    if (!_idsBySignal.exists(signal)) _idsBySignal.set(signal, []);
+    _idsBySignal.get(signal).push(wireId);
+    return wire;
+  }
 
-    public function hasSignal(signal:String):Bool {
-        return _hashesBySignal.exists(signal);
+  public function hasSignal(signal:String):Bool return _idsBySignal.exists(signal);
+
+  public function hasWire(wire:Wire):Bool return wire != null && _wireById.exists(wire.id);
+
+  public function send(signal:String, payload:Dynamic = null, scope:Dynamic = null):WireSendResults {
+    var results:Array<Dynamic> = [];
+    if (hasSignal(signal)) {
+      var ids = _idsBySignal.get(signal).copy();
+      for (wireId in ids) {
+        if (!_wireById.exists(wireId)) continue;
+        var result = _transferOnWire(wireId, payload, scope);
+        if (result != null) results.push(result);
+      }
     }
+    return new WireSendResults(results, !hasSignal(signal));
+  }
 
-    public function hasWire(wire:Wire):Bool {
-        return _wireByHash.exists(wire.hash);
+  function _transferOnWire(wireId:Int, payload:Dynamic, scope:Dynamic):Dynamic {
+    if (!_wireById.exists(wireId)) return null;
+    var wire = _wireById.get(wireId);
+    if (scope != null && wire.scope != scope) return null;
+    var result:Dynamic = null;
+    try {
+      if (wire.withReplies) {
+        // Remove before invoking the listener so a re-entrant send
+        // cannot trigger an exhausted wire again.
+        if (wire.replies == 1) _removeWire(wire, false);
+        wire.replies--;
+      }
+      result = wire.transfer(payload);
+    } catch (e:Dynamic) {
+      result = new WireSendError(
+        WireConstant.ERROR__ERROR_DURING_PROCESSING_SEND,
+        new WireException(WireException.messageOf(e))
+      );
     }
+    // An exhausted wire is cleared whether or not its listener threw.
+    if (!_wireById.exists(wireId)) wire.clear();
+    return result;
+  }
 
-    public function send(signal:String, data:Dynamic = null):Bool {
-        var noMoreSubscribers = true;
-        if (hasSignal(signal)) {
-            var WiresToRemove = new Array<Wire>();
-            for (hash in _hashesBySignal[signal]) {
-                var wire:Wire = _wireByHash[hash];
-                var replies = wire.replies;
-                noMoreSubscribers = replies > 0 && --replies == 0;
-                if (noMoreSubscribers) WiresToRemove.push(wire);
-                wire.replies = replies;
-                wire.transfer(data);
-            }
-            for (wire in WiresToRemove) noMoreSubscribers = _removeWire(wire);
-        }
-        return noMoreSubscribers;
+  /**
+   * Remove wires matching all supplied filters. Returns true only if the
+   * signal existed and at least one wire was actually removed.
+   */
+  public function remove(signal:String, ?scope:Dynamic, ?listener:WireListener):Bool {
+    var exists = hasSignal(signal);
+    var hasMatchingWiresToRemove = false;
+    if (exists) {
+      var listToRemove:Array<Wire> = [];
+      for (wireId in _idsBySignal.get(signal)) {
+        if (!_wireById.exists(wireId)) continue;
+        var wire = _wireById.get(wireId);
+        var isWrongScope = scope != null && scope != wire.scope;
+        var isWrongListener = listener != null && !wire.listenerEqual(listener);
+        if (isWrongScope || isWrongListener) continue;
+        listToRemove.push(wire);
+      }
+      hasMatchingWiresToRemove = listToRemove.length > 0;
+      if (hasMatchingWiresToRemove) {
+        for (wire in listToRemove) _removeWire(wire);
+      }
     }
+    return exists && hasMatchingWiresToRemove;
+  }
 
-    public function remove(signal:String, scope:Dynamic = null, listener:WireListener = null):Bool {
-        var exists = hasSignal(signal);
-        if (exists) {
-            var wiresToRemove = new Array<Wire>();
-            for (hash in _hashesBySignal[signal]) {
-                var wire = _wireByHash[hash];
-                var isWrongScope = scope != null && scope != wire.scope;
-                var isWrongListener = listener != null && listener != wire.listener;
-                if (isWrongScope || isWrongListener) return false;
-                wiresToRemove.push(wire);
-            }
-            for (wire in wiresToRemove) _removeWire(wire);
-        }
-        return exists;
+  public function clear():Void {
+    var wires:Array<Wire> = [];
+    for (wire in _wireById) wires.push(wire);
+    for (wire in wires) _removeWire(wire);
+    _wireById.clear();
+    _idsBySignal.clear();
+  }
+
+  function _removeWire(wire:Wire, clear:Bool = true):Bool {
+    var wireId = wire.id;
+    var signal = wire.signal;
+    _wireById.remove(wireId);
+    var idsForSignal = _idsBySignal.get(signal);
+    if (idsForSignal == null) return true;
+    idsForSignal.remove(wireId);
+    var noMoreSignals = idsForSignal.length == 0;
+    if (noMoreSignals) _idsBySignal.remove(signal);
+    if (clear) wire.clear();
+    return noMoreSignals;
+  }
+
+  public function getBySignal(signal:String):Array<Wire> {
+    if (!hasSignal(signal)) return [];
+    var result:Array<Wire> = [];
+    for (wireId in _idsBySignal.get(signal)) {
+      if (_wireById.exists(wireId)) result.push(_wireById.get(wireId));
     }
+    return result;
+  }
 
-    public function clear():Void {
-        var wireToRemove = new Array<Wire>();
-        for (hash in _wireByHash.keys()) {
-            wireToRemove.push(_wireByHash.get(hash));
-        }
-        for (wire in wireToRemove) _removeWire(wire);
+  public function getByScope(scope:Dynamic):Array<Wire> {
+    var result:Array<Wire> = [];
+    for (wire in _wireById) {
+      if (wire.scope == scope) result.push(wire);
     }
+    return result;
+  }
 
-    private function _removeWire(wire:Wire):Bool {
-        var hash = wire.hash;
-        var signal = wire.signal;
-
-        // Remove Wire by hash
-        _wireByHash.remove(hash);
-
-        // Remove hash for Wire signal
-        var hashesForSignal:Array<Int> = _hashesBySignal[signal];
-        hashesForSignal.remove(hash);
-
-        var noMoreSignals = hashesForSignal.length == 0;
-        if (noMoreSignals) _hashesBySignal.remove(signal);
-
-        wire.clear();
-
-        return noMoreSignals;
+  public function getByListener(listener:WireListener):Array<Wire> {
+    var result:Array<Wire> = [];
+    for (wire in _wireById) {
+      if (wire.listenerEqual(listener)) result.push(wire);
     }
+    return result;
+  }
 
-    public function getBySignal(signal:String):Array<Wire> {
-        return hasSignal(signal)
-            ? _hashesBySignal[signal].map((hash) -> _wireByHash.get(hash))
-            : new Array<Wire>();
-    }
-
-    public function getByHash(hash:Int):Wire {
-        return _wireByHash.exists(hash) ? _wireByHash.get(hash) : null;
-    }
-
-    public function getByScope(scope:Dynamic):Array<Wire> {
-        var result = new Array<Wire>();
-        for (hash in _wireByHash.keys()) {
-            var wire = _wireByHash.get(hash);
-            if (wire.scope == scope) result.push(wire);
-        }
-        return result;
-    }
-
-    public function getByListener(listener:WireListener):Array<Wire> {
-        var result = new Array<Wire>();
-        for (hash in _wireByHash.keys()) {
-            var wire = _wireByHash.get(hash);
-            if (wire.listener == listener) result.push(wire);
-        }
-        return result;
-    }
+  public function getByWireId(wireId:Int):Null<Wire> {
+    return _wireById.exists(wireId) ? _wireById.get(wireId) : null;
+  }
 }
