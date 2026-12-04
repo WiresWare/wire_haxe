@@ -1,4 +1,4 @@
-# Wire Haxe
+# Wire Haxe (experimental)
 
 Communication and data-container layers for decoupled UI and business logic. This is the Haxe
 implementation of the Wire library, brought to feature parity with `wire_dart` 1.7.0 and
