@@ -7,23 +7,29 @@ class Scope {
     public function new() {}
 }
 
-class TestWireMiddleware implements WireMiddleware {
-    public function new() {}
+class TestWireMiddleware extends WireMiddleware {
+    public function new() {
+        super();
+    }
 
-    public function onAdd(wire:Wire):Void {
+    override public function onAdd(wire:Wire):Void {
         trace('> TestWireMiddleware -> onAdd: Wire.signal = ' + wire.signal);
     }
 
-    public function onData(key:String, prevValue:Dynamic, nextValue:Dynamic):Void {
+    override public function onData(key:String, prevValue:Dynamic, nextValue:Dynamic):Void {
         trace('> TestWireMiddleware -> onData: key = ${key} | $prevValue | $nextValue');
     }
 
-    public function onRemove(signal:String, scope:Dynamic, listener:Dynamic) {
+    override public function onRemove(signal:String, scope:Dynamic, listener:Dynamic):Void {
         trace('> TestWireMiddleware -> onRemove: signal = ${signal} | $scope | $listener');
     }
 
-    public function onSend(signal:String, data:Dynamic):Void {
-        trace('> TestWireMiddleware -> onRemove: signal = ${signal} | $data');
+    override public function onSend(signal:String, payload:Dynamic, scope:Dynamic):Void {
+        trace('> TestWireMiddleware -> onSend: signal = ${signal} | $payload | $scope');
+    }
+
+    override public function onDataError(error:Dynamic, key:String, value:Dynamic):Void {
+        trace('> TestWireMiddleware -> onDataError: key = ' + key + ' | ' + wire.WireException.messageOf(error));
     }
 }
 
@@ -42,12 +48,14 @@ class Main {
         Wire.middleware(new TestWireMiddleware());
 
         trace('\n=============== SUBSCRIBER and API EXAMPLE ===============');
-        Wire.add(SCOPE, SIGNAL_1, function(wireHash:Int, data:Dynamic):Void {
+        Wire.add(SCOPE, SIGNAL_1, function(wireHash:Int, data:Dynamic) {
             trace('> SIGNAL 1 (subscriber 1) -> Hello: ' + data);
+            return null;
         });
 
         var listener1:WireListener = function(wireHash:Int, data:Dynamic) {
             trace('> SIGNAL 1 (subscriber 2) -> Hello: ' + data);
+            return null;
         };
 
         Wire.add(SCOPE, SIGNAL_1, listener1);
@@ -63,6 +71,7 @@ class Main {
         trace('\n=============== REMOVE EXAMPLE ===============');
         var listener2:WireListener = function(wireHash:Int, data:Dynamic) {
             trace('> Remove: SIGNAL (listener 2) -> data: ' + data);
+            return null;
         };
         var SCOPE_2 = new Scope();
         var SIGNAL_3 = 'SIGNAL_3';
@@ -71,7 +80,7 @@ class Main {
         /* 1 */ Wire.add(SCOPE, SIGNAL_3, listener2); // Will be removed
         /* 2 */ Wire.add(SCOPE, SIGNAL_4, listener2);
         /* 3 */ Wire.add(SCOPE_2, SIGNAL_3, listener2); // Will be removed
-        /* 4 */ Wire.add(SCOPE_2, SIGNAL_4, function(wireHash:Int, data:Dynamic) { trace('> Remove: SIGNAL 2 -> data: ' + data); });
+        /* 4 */ Wire.add(SCOPE_2, SIGNAL_4, function(wireHash:Int, data:Dynamic) { trace('> Remove: SIGNAL 2 -> data: ' + data); return null; });
 
         /* 1 */ Wire.remove(SIGNAL_3, null, listener2);
         /* 3 */ Wire.remove(SIGNAL_3, SCOPE_2);
@@ -86,6 +95,7 @@ class Main {
         trace('\n=============== ONCE EXAMPLE on WireListener ===============');
         Wire.add(SCOPE, SIGNAL_ONCE, function(wireHash:Int, data:Dynamic) {
             trace('> SIGNAL 1 (limit 1) -> Goodbye: ' + data);
+            return null;
         }, 1);
 
         trace('\tNo ends: ' + Wire.send(SIGNAL_ONCE, 'World'));
@@ -96,10 +106,12 @@ class Main {
         trace('\n=============== 2 REPLY on WireListener ===============');
         Wire.add(SCOPE, SIGNAL_2, function(wireHash:Int, data:Dynamic) {
             trace('\t SIGNAL 2 -> I do: ' + data);
+            return null;
         });
 
         Wire.add(SCOPE, SIGNAL_2, function(wireHash:Int, data:Dynamic) {
             trace('\t SIGNAL 2 (limit 2) -> I do: ' + data);
+            return null;
         }, 2);
 
         trace('Sent -> is last: ' + Wire.send(SIGNAL_2, 'Code'));

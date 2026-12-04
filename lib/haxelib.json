@@ -1,12 +1,11 @@
 {
   "name": "wire",
-  "url" : "https://github.com/wire-toolkit/wire_haxe",
+  "url": "https://github.com/WiresWare/wire_haxe",
   "license": "MIT",
   "tags": ["state management", "communication layer", "data container layer"],
-  "description": "Wire - communication and data layers",
-  "version": "0.6.0",
-  "releasenote": "Data container layer, middleware, and usage update, complete match to Dart version",
+  "description": "Wire - communication and data container layers",
+  "version": "1.0.0",
+  "releasenote": "Feature parity with wire_dart 1.7.0: addMany/getByWireId, results and error codes, WireData locks/getters/listener modes, middleware hooks, and data/database/command utilities",
   "contributors": ["cores"],
-  "dependencies": {
-  }
+  "dependencies": {}
 }

@@ -1,3 +1,4 @@
 package wire;
 
-typedef WireDataListener = (data:Dynamic) -> Void;
+/** Subscriber notified when a WireData value changes. */
+typedef WireDataListener = (value:Dynamic) -> Void;
