@@ -12,19 +12,19 @@ package wire;
  * through your own scheduler if you need deferred completion.
  */
 class WireMiddleware {
-    public function new() {}
+  public function new() {}
 
-    public function onAdd(wire:Wire):Void {}
+  public function onAdd(wire:Wire):Void {}
 
-    public function onSend(signal:String, payload:Dynamic, scope:Dynamic):Void {}
+  public function onSend(signal:String, payload:Dynamic, scope:Dynamic):Void {}
 
-    public function onRemove(signal:String, scope:Dynamic, listener:Dynamic):Void {}
+  public function onRemove(signal:String, scope:Dynamic, listener:Dynamic):Void {}
 
-    public function onData(key:String, prevValue:Dynamic, nextValue:Dynamic):Void {}
+  public function onData(key:String, prevValue:Dynamic, nextValue:Dynamic):Void {}
 
-    public function onDataError(error:Dynamic, key:String, value:Dynamic):Void {}
+  public function onDataError(error:Dynamic, key:String, value:Dynamic):Void {}
 
-    public function onReset(key:String, prevValue:Dynamic):Void {
-        onData(key, prevValue, null);
-    }
+  public function onReset(key:String, prevValue:Dynamic):Void {
+    onData(key, prevValue, null);
+  }
 }

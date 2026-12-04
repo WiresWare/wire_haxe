@@ -8,24 +8,24 @@ package wire;
  * a required key is absent.
  */
 class WireCommandWithRequiredData<T> extends WireCommandWithData<T> {
-    var _requiredKeys:Array<String>;
+  var _requiredKeys:Array<String>;
 
-    public var whenReady(get, null):Bool;
-    public var requiredData(get, null):Map<String, Dynamic>;
+  public var whenReady(get, null):Bool;
+  public var requiredData(get, null):Map<String, Dynamic>;
 
-    public function new(?requiredKeys:Array<String>) {
-        super();
-        _requiredKeys = requiredKeys == null ? [] : requiredKeys;
+  public function new(?requiredKeys:Array<String>) {
+    super();
+    _requiredKeys = requiredKeys == null ? [] : requiredKeys;
+  }
+
+  function get_whenReady():Bool {
+    for (key in _requiredKeys) {
+      if (!has(key)) return false;
     }
+    return true;
+  }
 
-    function get_whenReady():Bool {
-        for (key in _requiredKeys) {
-            if (!has(key)) return false;
-        }
-        return true;
-    }
-
-    function get_requiredData():Map<String, Dynamic> {
-        return getMany(_requiredKeys);
-    }
+  function get_requiredData():Map<String, Dynamic> {
+    return getMany(_requiredKeys);
+  }
 }

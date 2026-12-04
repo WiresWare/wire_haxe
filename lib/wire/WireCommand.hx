@@ -5,9 +5,9 @@ package wire;
  * base returns null and derived commands are expected to override it.
  */
 class WireCommand<T> extends WireDataAccess {
-    public function new() {
-        super();
-    }
+  public function new() {
+    super();
+  }
 
-    public function execute():Null<T> return null;
+  public function execute():Null<T> return null;
 }

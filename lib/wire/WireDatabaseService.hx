@@ -6,9 +6,9 @@ package wire;
  * service is synchronous and uses the same method names and semantics.
  */
 interface WireDatabaseService {
-    function init(?key:String):Bool;
-    function exist(key:String):Bool;
-    function retrieve(key:String):Dynamic;
-    function save(key:String, data:Dynamic):Void;
-    function delete(key:String):Void;
+  function init(?key:String):Bool;
+  function exist(key:String):Bool;
+  function retrieve(key:String):Dynamic;
+  function save(key:String, data:Dynamic):Void;
+  function delete(key:String):Void;
 }
